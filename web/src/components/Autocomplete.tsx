@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 export interface Option {
   id: string;
@@ -56,6 +57,10 @@ export function Autocomplete({
   const [typed, setTyped] = useState(false);
   const [hi, setHi] = useState(0);
   const listRef = useRef<HTMLUListElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  // Where the list is drawn: on top of the whole window, next to the input (so it isn't clipped by
+  // the register's scroll area or hidden behind the scheduled panel).
+  const [place, setPlace] = useState<{ left: number; width: number; top?: number; bottom?: number } | null>(null);
   // Mirrors of state for event handlers that run before React re-renders (blur right after Tab).
   const live = useRef({ query, open, typed });
   live.current = { query, open, typed };
@@ -88,6 +93,33 @@ export function Autocomplete({
   useEffect(() => {
     listRef.current?.children[hi]?.scrollIntoView({ block: 'nearest' });
   }, [hi]);
+
+  const showList = open && !disabled && filtered.length > 0;
+  // Keeps the list beside the input while it is open: follows scrolling and resizing, and opens upward
+  // when there is more room above the input.
+  useLayoutEffect(() => {
+    if (!showList) return;
+    const update = () => {
+      const r = inputRef.current?.getBoundingClientRect();
+      if (!r) return;
+      const width = Math.max(r.width, 240);
+      const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8));
+      const roomBelow = window.innerHeight - r.bottom;
+      const roomAbove = r.top;
+      setPlace(
+        roomBelow < 200 && roomAbove > roomBelow
+          ? { left, width, bottom: window.innerHeight - r.top + 2 }
+          : { left, width, top: r.bottom + 2 },
+      );
+    };
+    update();
+    window.addEventListener('scroll', update, true);
+    window.addEventListener('resize', update);
+    return () => {
+      window.removeEventListener('scroll', update, true);
+      window.removeEventListener('resize', update);
+    };
+  }, [showList, filtered.length]);
 
   const commit = (o: Option | undefined) => {
     committed.current = true;
@@ -123,6 +155,7 @@ export function Autocomplete({
   return (
     <div className="ac">
       <input
+        ref={inputRef}
         value={query}
         placeholder={placeholder}
         disabled={disabled}
@@ -172,27 +205,35 @@ export function Autocomplete({
           }
         }}
       />
-      {open && !disabled && filtered.length > 0 && (
-        <ul className="ac-list" ref={listRef} role="listbox">
-          {filtered.map((o, i) => (
-            <li
-              key={o.id}
-              role="option"
-              aria-selected={i === hi}
-              className={`${i === hi ? 'hi' : ''} ${o.id === NEW ? 'ac-new' : ''}`}
-              onMouseDown={(e) => {
-                e.preventDefault();
-                commit(o);
-              }}
-              onMouseEnter={() => setHi(i)}
-            >
-              {o.group && <span className="ac-group">{o.group}</span>}
-              <span>{o.label}</span>
-              {o.hint && <span className="ac-hint">{o.hint}</span>}
-            </li>
-          ))}
-        </ul>
-      )}
+      {showList &&
+        place &&
+        createPortal(
+          <ul
+            className="ac-list ac-floating"
+            ref={listRef}
+            role="listbox"
+            style={{ left: place.left, width: place.width, top: place.top ?? 'auto', bottom: place.bottom ?? 'auto' }}
+          >
+            {filtered.map((o, i) => (
+              <li
+                key={o.id}
+                role="option"
+                aria-selected={i === hi}
+                className={`${i === hi ? 'hi' : ''} ${o.id === NEW ? 'ac-new' : ''}`}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  commit(o);
+                }}
+                onMouseEnter={() => setHi(i)}
+              >
+                {o.group && <span className="ac-group">{o.group}</span>}
+                <span>{o.label}</span>
+                {o.hint && <span className="ac-hint">{o.hint}</span>}
+              </li>
+            ))}
+          </ul>,
+          document.body,
+        )}
     </div>
   );
 }

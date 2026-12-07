@@ -360,7 +360,7 @@ dependencies = [
 
 [[package]]
 name = "budget4"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "argon2",
  "base64 0.22.1",
@@ -379,7 +379,7 @@ dependencies = [
 
 [[package]]
 name = "budget4-core"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "base64 0.22.1",
  "chrono",

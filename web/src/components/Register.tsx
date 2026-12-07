@@ -249,6 +249,7 @@ export function Register({ accountId }: { accountId: string | null }) {
         rows={filtered}
         jump={jump}
         entryAtEnd={layout.sort.col === 'date' && !layout.sort.desc}
+        followEntry={entry ? entry.n : null}
         entry={
           entry ? (
             <InlineRow
@@ -377,6 +378,7 @@ function VirtualRows({
   jump,
   entry,
   entryAtEnd,
+  followEntry,
 }: {
   rows: TxnDTO[];
   jump: { key: string; index: number; align: 'start' | 'end' | 'bottom' } | null;
@@ -384,6 +386,8 @@ function VirtualRows({
   entry: React.ReactNode;
   /** Put the entry row after the rows (newest last) instead of pinning it under the headings. */
   entryAtEnd: boolean;
+  /** Changes each time a new-transaction row opens or a transaction is added through it; null when closed. */
+  followEntry: number | null;
   render: (t: TxnDTO, index: number) => React.ReactNode;
   head: React.ReactNode;
   minWidth: number;
@@ -421,6 +425,14 @@ function VirtualRows({
       jump.align === 'bottom' ? el.scrollHeight : jump.align === 'start' ? top - lead : top + heights[jump.index] - el.clientHeight;
     setScroll(el.scrollTop);
   });
+  // With the entry row at the end, keep it in view while it is in use: when it opens, after each
+  // transaction added through it, and when the rows change under it (the new one sorts above it).
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || !entryAtEnd || followEntry === null) return;
+    el.scrollTop = el.scrollHeight;
+    setScroll(el.scrollTop);
+  }, [followEntry, entryAtEnd, rows.length]);
   const scrollRows = Math.max(0, scroll - lead);
   let start = 0;
   let lo = 0;

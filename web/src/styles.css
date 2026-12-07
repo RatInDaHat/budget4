@@ -1173,15 +1173,13 @@ body.col-resizing * {
 .ac input {
   width: 100%;
 }
+/* The list is drawn on the page body, placed by Autocomplete.tsx beside its input, so no scroll area or panel covers it. */
 .ac-list {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  right: 0;
+  position: fixed;
   min-width: 240px;
   max-height: 280px;
   overflow-y: auto;
-  z-index: 60;
+  z-index: 1000;
   margin: 2px 0 0;
   padding: 4px;
   list-style: none;

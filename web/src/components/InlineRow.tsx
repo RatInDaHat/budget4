@@ -130,7 +130,9 @@ export function InlineRow({
   // Clicking anywhere outside the row saves it (or just closes it when nothing changed).
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) void saveRef.current();
+      const target = e.target as Element;
+      // The suggestion list is drawn on the page body, so a click on it is not outside the row.
+      if (ref.current && !ref.current.contains(target) && !target.closest?.('.ac-list')) void saveRef.current();
     };
     document.addEventListener('mousedown', onDown, true);
     return () => document.removeEventListener('mousedown', onDown, true);
@@ -139,7 +141,7 @@ export function InlineRow({
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key === 'Escape') {
       // First Escape closes an open suggestion list; the next one cancels.
-      if (ref.current?.querySelector('.ac-list')) return;
+      if (document.querySelector('.ac-list')) return;
       e.preventDefault();
       onDone();
     } else if (e.key === 'Enter' && (e.target as HTMLElement).tagName === 'INPUT' && !(e.target as HTMLElement).closest('.ac')) {
