@@ -305,6 +305,11 @@ fn route(st: &mut AppState, method: &str, path: &str, body: &Value) -> Result<(V
             s.editor().delete_transactions(&ids);
             edited(ok())
         }
+        ("POST", ["transactions", "reorder"]) => {
+            let ids = ids(body)?;
+            e(s.editor().reorder_day(str_field(body, "accountId")?, &ids))?;
+            edited(ok())
+        }
         ("POST", ["transactions", "cleared"]) => {
             let ids = ids(body)?;
             match body.get("cleared").and_then(Value::as_str) {
@@ -436,6 +441,7 @@ fn edit_label(method: &str, path: &str, body: &Value) -> String {
         ("POST", ["transactions", "cleared"]) => s("change cleared", "change cleared", count("ids")),
         ("POST", ["transactions", "approve"]) => s("approve transaction", "approve transactions", count("ids")),
         ("POST", ["transactions", "unmatch"]) => "unmatch".into(),
+        ("POST", ["transactions", "reorder"]) => "reorder".into(),
         ("POST", ["import", "commit"]) => "import".into(),
         ("POST", ["accounts"]) => "add account".into(),
         ("PATCH", ["accounts", _]) => "edit account".into(),

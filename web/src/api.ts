@@ -342,6 +342,7 @@ export const api = {
   setCleared: (ids: string[], cleared: Cleared) => call('POST', '/api/transactions/cleared', { ids, cleared }),
   approve: (ids: string[]) => call('POST', '/api/transactions/approve', { ids }),
   unmatch: (id: string) => call('POST', '/api/transactions/unmatch', { id }),
+  reorderDay: (accountId: string, ids: string[]) => call('POST', '/api/transactions/reorder', { accountId, ids }),
   undo: () => call<{ label: string }>('POST', '/api/undo'),
   redo: () => call<{ label: string }>('POST', '/api/redo'),
 

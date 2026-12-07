@@ -95,6 +95,31 @@ export function Register({ accountId }: { accountId: string | null }) {
     return { key: 'date:true', index: 0, align: 'start' as const };
   }, [filtered, layout.sort]);
 
+  // Same-day reordering (one account, sorted by date): each day's ids in register order.
+  const days = useMemo(() => {
+    if (!accountId || layout.sort.col !== 'date' || !rows) return null;
+    const m = new Map<string, string[]>();
+    for (const t of rows) {
+      const list = m.get(t.date);
+      if (list) list.push(t.id);
+      else m.set(t.date, [t.id]);
+    }
+    return m;
+  }, [accountId, layout.sort.col, rows]);
+  /** Moving `t` up (-1) or down (+1) on screen, past the next visible row on the same day; null if there's none. */
+  const mover = (t: TxnDTO, index: number, dir: -1 | 1): (() => void) | null => {
+    const day = days?.get(t.date);
+    const other = filtered[index + dir];
+    if (!accountId || !day || day.length < 2 || !other || other.date !== t.date) return null;
+    return () => {
+      const ids = [...day];
+      const i = ids.indexOf(t.id);
+      const j = ids.indexOf(other.id);
+      [ids[i], ids[j]] = [ids[j], ids[i]];
+      void run(() => api.reorderDay(accountId, ids));
+    };
+  };
+
   const unapproved = useMemo(() => (rows ?? []).filter((t) => !t.accepted).map((t) => t.id), [rows]);
   const matchedCount = useMemo(() => (rows ?? []).filter((t) => !t.accepted && t.matched).length, [rows]);
   if (!state) return null;
@@ -244,7 +269,7 @@ export function Register({ accountId }: { accountId: string | null }) {
             <EntryPrompt showAccount={!accountId} onOpen={(focus) => setEntry({ focus, n: 0, accountId, date: today() })} />
           )
         }
-        render={(t) =>
+        render={(t, index) =>
           inline?.id === t.id ? (
             <InlineRow
               key={t.id}
@@ -268,6 +293,8 @@ export function Register({ accountId }: { accountId: string | null }) {
               onToggleCleared={() => run(() => api.toggleCleared([t.id]))}
               onApprove={() => run(() => api.approve([t.id]))}
               onUnmatch={() => run(() => api.unmatch(t.id))}
+              onMoveUp={mover(t, index, -1)}
+              onMoveDown={mover(t, index, 1)}
               onOpenAccount={(id) => setView({ kind: 'account', accountId: id })}
             />
           )
@@ -357,7 +384,7 @@ function VirtualRows({
   entry: React.ReactNode;
   /** Put the entry row after the rows (newest last) instead of pinning it under the headings. */
   entryAtEnd: boolean;
-  render: (t: TxnDTO) => React.ReactNode;
+  render: (t: TxnDTO, index: number) => React.ReactNode;
   head: React.ReactNode;
   minWidth: number;
   empty: string | null;
@@ -423,7 +450,7 @@ function VirtualRows({
                 right: 0,
               }}
             >
-              {rows.slice(start, end).map(render)}
+              {rows.slice(start, end).map((t, i) => render(t, start + i))}
             </div>
           </div>
         )}
@@ -444,6 +471,8 @@ function TxnRow({
   onToggleCleared,
   onApprove,
   onUnmatch,
+  onMoveUp,
+  onMoveDown,
   onOpenAccount,
 }: {
   t: TxnDTO;
@@ -456,6 +485,8 @@ function TxnRow({
   onToggleCleared: () => void;
   onApprove: () => void;
   onUnmatch: () => void;
+  onMoveUp: (() => void) | null;
+  onMoveDown: (() => void) | null;
   onOpenAccount: (id: string) => void;
 }) {
   const { lookups } = useApp();
@@ -485,7 +516,19 @@ function TxnRow({
           <input type="checkbox" checked={selected} onChange={onSelect} aria-label="Select" />
         </span>
         {showAccount && <span className="ellipsis">{lookups.accounts.get(t.accountId)?.name}</span>}
-        <span {...cell('date')}>{formatDate(t.date)}</span>
+        <span className="date-cell" {...cell('date')}>
+          {formatDate(t.date)}
+          {(onMoveUp || onMoveDown) && (
+            <span className="day-move">
+              <button className="icon" onClick={onMoveUp ?? undefined} disabled={!onMoveUp} title="Move up within the day" aria-label="Move up">
+                ▲
+              </button>
+              <button className="icon" onClick={onMoveDown ?? undefined} disabled={!onMoveDown} title="Move down within the day" aria-label="Move down">
+                ▼
+              </button>
+            </span>
+          )}
+        </span>
         <span className="ellipsis" title={matchTip} {...cell('payee')}>
           {t.matched && <span className="tag match-tag">Matched</span>}
           {target ? (

@@ -1123,6 +1123,31 @@ body.col-resizing * {
   align-items: center;
   gap: 4px;
 }
+.date-cell {
+  position: relative;
+}
+.day-move {
+  position: absolute;
+  right: 2px;
+  top: 2px;
+  bottom: 2px;
+  display: flex;
+  flex-direction: column;
+  opacity: 0;
+}
+.reg-group:hover .day-move {
+  opacity: 1;
+}
+.day-move button {
+  flex: 1;
+  min-height: 0;
+  padding: 0 4px;
+  font-size: 9px !important;
+  line-height: 1;
+}
+.day-move button:disabled {
+  visibility: hidden;
+}
 .edit-btn {
   font-size: 13px !important;
   opacity: 0;

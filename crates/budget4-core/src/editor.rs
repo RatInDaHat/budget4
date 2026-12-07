@@ -4,7 +4,7 @@
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::budget::Rounder;
+use crate::budget::{register_cmp, Rounder, DAY_ORDER};
 use crate::dates::{add_months, month_key, next_occurrence, today};
 use crate::json::{num, opt_str, Obj, ObjExt};
 use crate::package::new_guid;
@@ -438,6 +438,11 @@ impl<'a> Editor<'a> {
         let existing = input.id.as_deref().filter(|id| self.live(Some(id)).is_some_and(|o| o.etype() == "transaction"));
         let id = match existing {
             Some(id) => {
+                // A hand-set day order means nothing on another day.
+                let old = self.store.get(id);
+                if old.is_some_and(|t| t.str_of("date") != Some(input.date.as_str()) && t.get(DAY_ORDER).is_some_and(|v| !v.is_null())) {
+                    self.update(id, vec![(DAY_ORDER, Value::Null)]);
+                }
                 let cleared = input.cleared.clone().or_else(|| self.store.get(id).and_then(|t| t.str_of("cleared")).map(str::to_string));
                 self.update(
                     id,
@@ -666,6 +671,35 @@ impl<'a> Editor<'a> {
             self.require(id, "transaction", "transaction")?;
         }
         Ok(ids.to_vec())
+    }
+
+    /// Puts one day's transactions in an account in the given order (`ids` first, in that order, then
+    /// any others from that day in their current order). Saved as Budget4's day-order field.
+    pub fn reorder_day(&mut self, account_id: &str, ids: &[String]) -> Result<()> {
+        let ids = self.txn_ids(ids)?;
+        let Some(first) = ids.first() else { return Ok(()) };
+        let date = self.store.get(first).and_then(|t| t.str_of("date")).unwrap_or("").to_string();
+        for id in &ids {
+            let t = self.store.get(id);
+            if t.and_then(|t| t.str_of("accountId")) != Some(account_id) || t.and_then(|t| t.str_of("date")) != Some(date.as_str()) {
+                return err("Only transactions on the same day in the same account can be reordered");
+            }
+        }
+        let mut rest: Vec<&Obj> = self
+            .store
+            .collection("transactions")
+            .into_iter()
+            .filter(|t| !t.tomb() && t.str_of("accountId") == Some(account_id) && t.str_of("date") == Some(date.as_str()) && !ids.iter().any(|i| i == t.id()))
+            .collect();
+        rest.sort_by(|a, b| register_cmp(a, b));
+        let order: Vec<String> = ids.iter().cloned().chain(rest.into_iter().map(|t| t.id().to_string())).collect();
+        for (i, id) in order.iter().enumerate() {
+            let n = (i + 1) as f64;
+            if self.store.get(id).and_then(|t| t.get(DAY_ORDER)).and_then(Value::as_f64) != Some(n) {
+                self.update(id, vec![(DAY_ORDER, num(n))]);
+            }
+        }
+        Ok(())
     }
 
     /// Register.toggleClearSelectedTransactions: reconciled rows never change.

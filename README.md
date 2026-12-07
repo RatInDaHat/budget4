@@ -32,7 +32,9 @@ data never leaves the computer or the Dropbox folder it already lived in.
   window, or double-click a QFX, OFX or QBO file (Budget4 registers for them on install), to import it.
 * Registers: click a column header to sort (again to reverse), drag header edges to resize; each
   account shows its scheduled transactions in a collapsible panel at the bottom. The Scheduled
-  page sorts by any column too.
+  page sorts by any column too. Same-day transactions list deposits first; the ▲▼ arrows on a
+  row (account sorted by date) reorder a day to match your bank. That order syncs as a
+  Budget4-only field, which YNAB 4 ignores.
 * Payees: rename one, or merge several into one (every transaction moves to the payee you keep).
 * Credit cards: each budgeted credit card gets a "Pre-YNAB Debt" category, as in YNAB 4. A zero or
   negative starting balance is budgeted there to pay off; a positive one is income.

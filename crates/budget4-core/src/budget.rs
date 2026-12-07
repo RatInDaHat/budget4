@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 
 use serde::Serialize;
+use serde_json::Value;
 
 use crate::dates::{add_months, month_key, month_range, today};
 use crate::json::{Obj, ObjExt};
@@ -315,7 +316,23 @@ pub fn account_balances(store: &Store, decimal_digits: u32) -> HashMap<String, B
     out
 }
 
-/// Register order (date, then id) with running balances.
+/// Budget4's own transaction field: position within its day, set when same-day transactions are
+/// reordered by hand. YNAB 4 has no such field and ignores it.
+pub const DAY_ORDER: &str = "budget4DayOrder";
+
+/// Register order: date; then a hand-set day order (unordered rows after ordered ones); then
+/// inflows before outflows; then id.
+pub fn register_cmp(a: &Obj, b: &Obj) -> std::cmp::Ordering {
+    let order = |t: &Obj| t.get(DAY_ORDER).and_then(Value::as_f64).unwrap_or(f64::INFINITY);
+    let outflow = |t: &Obj| t.f("amount") <= 0.0;
+    a.str_of("date")
+        .cmp(&b.str_of("date"))
+        .then_with(|| order(a).total_cmp(&order(b)))
+        .then_with(|| outflow(a).cmp(&outflow(b)))
+        .then_with(|| a.id().cmp(b.id()))
+}
+
+/// Register order (see `register_cmp`) with running balances.
 pub fn register_rows<'a>(store: &'a Store, account_id: Option<&str>, decimal_digits: u32) -> Vec<(&'a Obj, f64)> {
     let rd = Rounder::new(decimal_digits);
     let mut rows: Vec<&Obj> = store
@@ -323,7 +340,7 @@ pub fn register_rows<'a>(store: &'a Store, account_id: Option<&str>, decimal_dig
         .into_iter()
         .filter(|t| !t.tomb() && account_id.is_none_or(|a| t.str_of("accountId") == Some(a)))
         .collect();
-    rows.sort_by(|a, b| (a.str_of("date"), a.id()).cmp(&(b.str_of("date"), b.id())));
+    rows.sort_by(|a, b| register_cmp(a, b));
     let mut running = 0.0;
     rows.into_iter()
         .map(|t| {
