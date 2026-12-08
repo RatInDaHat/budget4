@@ -49,6 +49,29 @@ export interface PayeeDTO {
   enabled: boolean;
 }
 
+/** An entry a phone sent, waiting for you to approve or reject it. */
+export interface CompanionEntry {
+  id: string;
+  created: string;
+  account: string;
+  date: string;
+  amount: number;
+  payee: string | null;
+  memo: string | null;
+  category: string | null;
+  phone: string;
+}
+
+export interface CompanionStatus {
+  folder: string | null;
+  /** Days of transactions the snapshot keeps; 0 for all. */
+  historyDays: number | null;
+  snapshotAt: string | null;
+  heartbeatAt: string | null;
+  phones: { id: string; receivedAt: string | null; seenAt: string | null }[];
+  pending: CompanionEntry[];
+}
+
 export interface SyncStatus {
   lastSync: number | null;
   lastFullSave: number | null;
@@ -75,6 +98,8 @@ export interface StateDTO {
   payees: PayeeDTO[];
   months: { first: string; last: string; current: string };
   sync: SyncStatus;
+  /** The phone companion: whether a shared folder is set, and how many phone entries wait for approval. */
+  companion: { configured: boolean; pending: number };
   /** What Undo / Redo would undo or redo, if anything. */
   undo: { undo: string | null; redo: string | null };
 }
@@ -329,6 +354,12 @@ export const api = {
   scheduled: () => call<ScheduledDTO[]>('GET', '/api/scheduled'),
   log: () => call<string[]>('GET', '/api/log'),
   sync: () => call<{ imported: number; blocked: number; conflicts: number; published: boolean }>('POST', '/api/sync'),
+  companion: () => call<CompanionStatus>('GET', '/api/companion'),
+  companionFolder: (path: string | null) => call('POST', '/api/companion/folder', { path }),
+  companionApprove: (id: string, categoryId: string | null) => call<{ id: string }>('POST', '/api/companion/approve', { id, categoryId }),
+  companionReject: (id: string) => call('POST', '/api/companion/reject', { id }),
+  companionHistory: (days: number) => call('POST', '/api/companion/history', { days }),
+  companionEstimate: () => call<{ days: number; transactions: number; bytes: number }[]>('GET', '/api/companion/estimate'),
   save: () => call('POST', '/api/save'),
   backup: () => call<{ file: string }>('POST', '/api/backup'),
   /** Zips the open budget folder to a file outside it. Saves the full file first. */

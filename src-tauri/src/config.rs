@@ -31,6 +31,12 @@ pub struct AppConfig {
     /// CSV column layout last used for each account (by account id).
     #[serde(default)]
     pub csv_mappings: HashMap<String, CsvMapping>,
+    /// Shared folder the phone companion syncs through (see companion.rs); absent when unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub companion_folder: Option<String>,
+    /// How many days of transactions the phone snapshot keeps (0 for all).
+    #[serde(default = "default_history_days")]
+    pub companion_history_days: u32,
     /// Argon2 hash of the app PIN (see lock.rs); absent when there is none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pin_hash: Option<String>,
@@ -45,6 +51,10 @@ pub fn same_folder(a: &str, b: &str) -> bool {
         p.replace('/', "\\").trim_end_matches('\\').to_lowercase()
     }
     norm(a) == norm(b)
+}
+
+fn default_history_days() -> u32 {
+    90
 }
 
 fn yes() -> bool {
@@ -78,6 +88,8 @@ impl AppConfig {
                 enter_scheduled_transactions: true,
                 backup_on_first_save: true,
                 csv_mappings: HashMap::new(),
+                companion_folder: None,
+                companion_history_days: default_history_days(),
                 pin_hash: None,
                 recovery_hash: None,
             });

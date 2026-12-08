@@ -1433,6 +1433,22 @@ body.col-resizing * {
   color: var(--accent);
   font-weight: 600;
 }
+.companion-pending {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.companion-entry {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) 100px 180px auto auto;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border, #ccc);
+}
+.companion-phones {
+  padding-left: 18px;
+}
 .match-filter {
   width: 100%;
   margin-bottom: 8px;

@@ -1,6 +1,6 @@
 # Companion app: quick entry and read-only view (design)
 
-Status: draft for review. Nothing here is built yet.
+Status: desktop side built (companion.rs, Phone dialog). Android app not started.
 
 ## Goals
 
@@ -72,6 +72,7 @@ The phone uses this to show which entries reached the desktop and which are stil
 
 - Written when the budget changes, and at least every 15 minutes while the desktop is open.
 - Includes what the phone needs to show, plus the payee and category names so the phone can offer autocomplete. No notes, no payee rules, no budget settings.
+- Transactions are limited to a history window set on the desktop: 30, 60, 90 (default), 120, 180 or 365 days, or everything. The Phone dialog shows the estimated size of each choice. The payee and category lists don't shrink with the window, so they are most of a short snapshot.
 
 ### Heartbeat (`status/desktop.json`)
 
@@ -89,13 +90,13 @@ Written every five minutes while the desktop is open. Lets the phone tell "deskt
   3. Write `acks/<phone-id>.json`.
   4. Write `view/snapshot.json` if anything changed since the last write, and at least every 15 minutes.
   5. Write `status/desktop.json`.
-- Pending entries appear in a panel in the register sidebar. Approving one creates a normal transaction, the same as the entry row does. Rejecting one drops it silently. Its ID goes into `rejectedIds` in that phone's acknowledgment.
+- Pending entries appear in the Phone dialog, opened from the sidebar footer ("Phone (N)", N being the count waiting). Approving one creates a normal transaction, the same as the entry row does. Rejecting one drops it silently. Its ID goes into `rejectedIds` in that phone's acknowledgment.
 - **Last sync** line, shown in the status area:
   - Phone entries last received, per phone
   - Snapshot last sent
   - Each phone's last-seen time, from `status/<phone-id>.json`
   - Count of pending entries
-- The imported-IDs list is stored in the budget's companion settings, so it survives restarts.
+- The desktop keeps its own state for each budget (received IDs, pending entries, rejected IDs) in its config folder, not in the shared folder, so it survives restarts.
 
 ## Phone behavior
 

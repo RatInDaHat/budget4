@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api, type AccountDTO } from '../api.ts';
+import { CompanionDialog } from './CompanionDialog.tsx';
 import { money, relativeTime, round } from '../format.ts';
 import { useApp } from '../state.tsx';
 import { AccountDialog } from './AccountDialog.tsx';
@@ -7,6 +8,7 @@ import { AccountDialog } from './AccountDialog.tsx';
 export function Sidebar() {
   const { state, view, setView, run, undo } = useApp();
   const [adding, setAdding] = useState(false);
+  const [phoneOpen, setPhoneOpen] = useState(false);
   const [showClosed, setShowClosed] = useState(false);
   const [drag, setDrag] = useState<DragState | null>(null);
   if (!state) return null;
@@ -115,6 +117,13 @@ export function Sidebar() {
           <button className="link small" onClick={() => run(() => api.sync())}>
             Sync now
           </button>
+          <button
+            className="link small"
+            onClick={() => setPhoneOpen(true)}
+            title={state.companion.configured ? 'Entries sent from your phone, and when each side last synced' : 'Set up the phone companion'}
+          >
+            Phone{state.companion.pending ? ` (${state.companion.pending})` : ''}
+          </button>
           <button className={`link small ${view.kind === 'settings' ? 'active' : ''}`} onClick={() => setView({ kind: 'settings' })}>
             Settings
           </button>
@@ -124,6 +133,7 @@ export function Sidebar() {
         </div>
       </div>
       {adding && <AccountDialog onClose={() => setAdding(false)} />}
+      {phoneOpen && <CompanionDialog onClose={() => setPhoneOpen(false)} />}
     </aside>
   );
 }

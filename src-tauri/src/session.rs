@@ -94,6 +94,8 @@ pub struct Session {
     last_day: String,
     last_full_save_at: i64,
     model: Option<(u64, BudgetModel)>,
+    /// The phone exchange, when a companion folder is set (see companion.rs).
+    pub companion: Option<crate::companion::Companion>,
 }
 
 impl Session {
@@ -134,6 +136,7 @@ impl Session {
             last_day: today(),
             last_full_save_at: now_ms(),
             model: None,
+            companion: None,
         };
         s.ensure_data_is_consistent_with_current_date();
         Ok(s)
@@ -182,6 +185,9 @@ impl Session {
             if let Err(e) = self.save_full() {
                 self.status.last_error = Some(e);
             }
+        }
+        if let Some(c) = self.companion.as_mut() {
+            changed |= c.tick(&self.pkg.store, self.decimals, now_ms());
         }
         changed
     }
@@ -348,6 +354,10 @@ impl Session {
             })).collect::<Vec<_>>(),
             "months": {"first": first, "last": last, "current": month_key(&today())},
             "sync": self.status,
+            "companion": {
+                "configured": self.companion.is_some(),
+                "pending": self.companion.as_ref().map_or(0, |c| c.pending_count()),
+            },
             "undo": {"undo": self.undo.last().map(|u| &u.0), "redo": self.redo.last().map(|u| &u.0)},
         })
     }

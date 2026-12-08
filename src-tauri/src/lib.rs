@@ -5,6 +5,7 @@
 //! about outside changes through the "budget-event" event.
 
 mod archive;
+mod companion;
 mod config;
 mod discover;
 mod import;
@@ -166,6 +167,7 @@ fn open_session(st: &mut AppState, folder: &str) -> Result<Value, String> {
     }
     let c = &st.config;
     let mut s = Session::open(&path, &c.device_guid, &c.friendly_name, c.enter_scheduled_transactions, c.backup_on_first_save)?;
+    s.set_companion_folder(c.companion_folder.as_deref(), c.companion_history_days);
     let state = s.state();
     st.session = Some(s);
     st.config.remember(folder);
@@ -261,6 +263,36 @@ fn route(st: &mut AppState, method: &str, path: &str, body: &Value) -> Result<(V
         let AppState { config, session, .. } = st;
         let s = session.as_mut().ok_or("No budget is open")?;
         return import::route(config, s, method, &seg, body);
+    }
+
+    // The phone companion's shared folder. Setting it is a settings change, not a budget edit.
+    if method == "POST" && matches!(seg.as_slice(), ["companion", "folder"]) {
+        let AppState { config, session, .. } = st;
+        let s = session.as_mut().ok_or("No budget is open")?;
+        let folder = body.get("path").and_then(Value::as_str).map(str::to_string);
+        if let Some(f) = &folder {
+            if !std::path::Path::new(f).is_dir() {
+                return Err("That folder doesn't exist".into());
+            }
+        }
+        config.companion_folder = folder.clone();
+        config.save();
+        s.set_companion_folder(folder.as_deref(), config.companion_history_days);
+        return Ok((ok(), false));
+    }
+
+    // How much history the phone snapshot keeps.
+    if method == "POST" && matches!(seg.as_slice(), ["companion", "history"]) {
+        let AppState { config, session, .. } = st;
+        let s = session.as_mut().ok_or("No budget is open")?;
+        let days = body.get("days").and_then(Value::as_u64).ok_or("Choose how many days to keep")? as u32;
+        if !companion::HISTORY_CHOICES.contains(&days) {
+            return Err("Choose one of the listed lengths".into());
+        }
+        config.companion_history_days = days;
+        config.save();
+        s.companion_set_history(days);
+        return Ok((ok(), false));
     }
 
     let s = st.session.as_mut().ok_or("No budget is open")?;
@@ -426,6 +458,17 @@ fn route(st: &mut AppState, method: &str, path: &str, body: &Value) -> Result<(V
             s.editor().skip_scheduled(id);
             edited(ok())
         }
+        ("GET", ["companion"]) => Ok((s.companion_status(), false)),
+        ("GET", ["companion", "estimate"]) => Ok((s.companion_estimate(), false)),
+        ("POST", ["companion", "approve"]) => {
+            let category = body.get("categoryId").and_then(Value::as_str).map(str::to_string);
+            let id = s.companion_approve(str_field(body, "id")?, category)?;
+            edited(json!({"id": id}))
+        }
+        ("POST", ["companion", "reject"]) => {
+            s.companion_reject(str_field(body, "id")?)?;
+            Ok((ok(), false))
+        }
         ("POST", ["undo"]) => edited(json!({"label": s.undo_redo(false)?})),
         ("POST", ["redo"]) => edited(json!({"label": s.undo_redo(true)?})),
         _ => Err(format!("Not found: {method} {path}")),
@@ -445,6 +488,7 @@ fn edit_label(method: &str, path: &str, body: &Value) -> String {
         ("POST", ["transactions", "cleared"]) => s("change cleared", "change cleared", count("ids")),
         ("POST", ["transactions", "approve"]) => s("approve transaction", "approve transactions", count("ids")),
         ("POST", ["transactions", "unmatch"]) => "unmatch".into(),
+        ("POST", ["companion", "approve"]) => "approve phone entry".into(),
         ("POST", ["transactions", "match"]) => "match transactions".into(),
         ("POST", ["transactions", "reorder"]) => "reorder".into(),
         ("POST", ["import", "commit"]) => "import".into(),
