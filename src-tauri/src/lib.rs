@@ -322,6 +322,10 @@ fn route(st: &mut AppState, method: &str, path: &str, body: &Value) -> Result<(V
             e(s.editor().unmatch(str_field(body, "id")?))?;
             edited(ok())
         }
+        ("POST", ["transactions", "match"]) => {
+            e(s.editor().match_manually(str_field(body, "userId")?, str_field(body, "bankId")?).map(|_| ()))?;
+            edited(ok())
+        }
         ("POST", ["transactions", "approve"]) => {
             let ids = ids(body)?;
             e(s.editor().approve(&ids))?;
@@ -441,6 +445,7 @@ fn edit_label(method: &str, path: &str, body: &Value) -> String {
         ("POST", ["transactions", "cleared"]) => s("change cleared", "change cleared", count("ids")),
         ("POST", ["transactions", "approve"]) => s("approve transaction", "approve transactions", count("ids")),
         ("POST", ["transactions", "unmatch"]) => "unmatch".into(),
+        ("POST", ["transactions", "match"]) => "match transactions".into(),
         ("POST", ["transactions", "reorder"]) => "reorder".into(),
         ("POST", ["import", "commit"]) => "import".into(),
         ("POST", ["accounts"]) => "add account".into(),

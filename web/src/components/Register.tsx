@@ -5,6 +5,7 @@ import { useApp } from '../state.tsx';
 import { AccountDialog } from './AccountDialog.tsx';
 import { ImportDialog } from './ImportDialog.tsx';
 import { InlineRow, type Field } from './InlineRow.tsx';
+import { MatchDialog } from './MatchDialog.tsx';
 import { Modal } from './Modal.tsx';
 import { RegisterHead, sortRows, useRegisterLayout } from './RegisterColumns.tsx';
 import { ScheduledTable } from './ScheduledView.tsx';
@@ -49,6 +50,8 @@ export function Register({ accountId }: { accountId: string | null }) {
   const [search, setSearch] = useState('');
   const [hideReconciled, setHideReconciled] = useState(false);
   const [dialog, setDialog] = useState<'reconcile' | 'account' | 'import' | null>(null);
+  // The imported bank line being paired with one of your entries.
+  const [matching, setMatching] = useState<TxnDTO | null>(null);
   const account = accountId ? lookups.accounts.get(accountId) : undefined;
   const layout = useRegisterLayout(!accountId);
 
@@ -294,6 +297,7 @@ export function Register({ accountId }: { accountId: string | null }) {
               onToggleCleared={() => run(() => api.toggleCleared([t.id]))}
               onApprove={() => run(() => api.approve([t.id]))}
               onUnmatch={() => run(() => api.unmatch(t.id))}
+              onMatch={() => setMatching(t)}
               onMoveUp={mover(t, index, -1)}
               onMoveDown={mover(t, index, 1)}
               onOpenAccount={(id) => setView({ kind: 'account', accountId: id })}
@@ -306,6 +310,16 @@ export function Register({ accountId }: { accountId: string | null }) {
 
       {dialog === 'account' && account && <AccountDialog account={account} onClose={() => setDialog(null)} />}
       {dialog === 'import' && <ImportDialog defaultAccountId={accountId} onClose={() => setDialog(null)} />}
+      {matching && (
+        <MatchDialog
+          bank={matching}
+          candidates={(rows ?? []).filter(
+            (u) => u.accountId === matching.accountId && u.source !== 'Imported' && !u.matched && lookups.payeeLabel(u.payeeId) !== 'Starting Balance',
+          )}
+          onClose={() => setMatching(null)}
+          onMatch={(userId) => run(() => api.match(userId, matching.id))}
+        />
+      )}
       {dialog === 'reconcile' && account && <ReconcileDialog accountId={account.id} cleared={account.balances.cleared} onClose={() => setDialog(null)} />}
     </div>
   );
@@ -483,6 +497,7 @@ function TxnRow({
   onToggleCleared,
   onApprove,
   onUnmatch,
+  onMatch,
   onMoveUp,
   onMoveDown,
   onOpenAccount,
@@ -497,6 +512,7 @@ function TxnRow({
   onToggleCleared: () => void;
   onApprove: () => void;
   onUnmatch: () => void;
+  onMatch: () => void;
   onMoveUp: (() => void) | null;
   onMoveDown: (() => void) | null;
   onOpenAccount: (id: string) => void;
@@ -583,6 +599,11 @@ function TxnRow({
           ) : t.runningBalance !== null && !showAccount ? (
             <span className={t.runningBalance < 0 ? 'neg' : ''}>{plain(t.runningBalance)}</span>
           ) : null}
+          {t.source === 'Imported' && !t.matched && (
+            <button className="small" onClick={onMatch} title="Pair this bank transaction with one of your entries">
+              Match…
+            </button>
+          )}
           <button className="icon edit-btn" onClick={onEdit} aria-label="Edit">
             ✎
           </button>

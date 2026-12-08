@@ -1057,6 +1057,44 @@ impl<'a> Editor<'a> {
         c
     }
 
+    /// Matches an imported bank line to one of your own entries that you pick (the way a missed or
+    /// later-noticed duplicate gets fixed). Either side may already be approved. Same account,
+    /// neither already matched, and the bank line must be a bank line (not one of your entries).
+    pub fn match_manually(&mut self, user_id: &str, bank_id: &str) -> Result<String> {
+        if user_id == bank_id {
+            return err("Pick two different transactions");
+        }
+        self.require(user_id, "transaction", "transaction")?;
+        self.require(bank_id, "transaction", "transaction")?;
+        let user = self.store.get(user_id).cloned().unwrap();
+        let bank = self.store.get(bank_id).cloned().unwrap();
+        let is_bank = |t: &Obj| !t.str_of("YNABID").unwrap_or("").is_empty() || !t.str_of("FITID").unwrap_or("").is_empty();
+        if !is_bank(&bank) {
+            return err("The second transaction has to be a bank transaction (one you imported)");
+        }
+        if is_bank(&user) {
+            return err("Pick one of your own entries, not another bank transaction");
+        }
+        if self.payee_name(user.str_of("payeeId")).as_deref() == Some("Starting Balance") {
+            return err("The starting balance can't be matched");
+        }
+        if user.str_of("accountId") != bank.str_of("accountId") {
+            return err("Both transactions have to be in the same account");
+        }
+        for t in [&user, &bank] {
+            if !self.store.children(t.id(), "matchedTransactions").is_empty() {
+                return err("One of these is already matched");
+            }
+            if !self.matchable(t) {
+                return err("A split transfer can't be matched this way");
+            }
+        }
+        if !bank.is_null("transferTransactionId") {
+            return err("A bank transaction that is a transfer can't be matched this way");
+        }
+        self.merge_match(user_id, bank)
+    }
+
     /// TransactionList.match: one transaction under the bank's id carrying your date, payee,
     /// category, memo and splits and the bank's ids, cleared, unapproved, with both originals kept
     /// in matchedTransactions. Your original is deleted.
@@ -1072,9 +1110,7 @@ impl<'a> Editor<'a> {
         } else {
             (g(&bank, "payeeId"), Value::Null, Value::Null)
         };
-        let merged = self.new_transaction(
-            &new_id,
-            vec![
+        let fields = vec![
                 ("accountId", g(&bank, "accountId")),
                 ("date", g(&user, "date")),
                 ("amount", g(&bank, "amount")),
@@ -1091,9 +1127,14 @@ impl<'a> Editor<'a> {
                 ("importedPayee", g(&bank, "importedPayee")),
                 ("targetAccountId", target),
                 ("transferTransactionId", transfer.clone()),
-            ],
-        );
-        self.insert(merged, None)?;
+        ];
+        // A manual match keeps the bank line's own record (same id), so it is updated in place.
+        if self.store.contains(&new_id) {
+            self.update(&new_id, fields);
+        } else {
+            let merged = self.new_transaction(&new_id, fields);
+            self.insert(merged, None)?;
+        }
         let subs: Vec<Obj> = self.store.children(user_id, "subTransactions").into_iter().filter(|s| !s.tomb()).cloned().collect();
         for s in subs {
             let mut sub = blank_entity("subTransaction", &new_guid());

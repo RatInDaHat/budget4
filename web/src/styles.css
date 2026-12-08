@@ -1433,6 +1433,39 @@ body.col-resizing * {
   color: var(--accent);
   font-weight: 600;
 }
+.match-filter {
+  width: 100%;
+  margin-bottom: 8px;
+}
+.match-list {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  max-height: 360px;
+  overflow-y: auto;
+  border: 1px solid var(--border, #ccc);
+  border-radius: 6px;
+}
+.match-option {
+  display: grid;
+  grid-template-columns: 96px 1fr 110px 170px;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--border, #ccc);
+  padding: 8px 10px;
+  cursor: pointer;
+}
+.match-option.picked {
+  background: var(--accent-soft, rgba(80, 130, 220, 0.18));
+}
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
 .match-tag {
   margin: 0 6px 0 0;
   color: var(--accent);

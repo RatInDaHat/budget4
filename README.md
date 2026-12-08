@@ -27,6 +27,7 @@ data never leaves the computer or the Dropbox folder it already lived in.
 * Scheduled transactions: entered automatically on their date as YNAB 4 does, plus "Enter now" and "Skip".
 * Importing bank files: OFX, QFX, QBO and CSV (any column layout). Like YNAB 4 it skips transactions
   imported before, matches the rest to ones you entered (approve or unmatch them in the register),
+  and a bank line the import missed can be paired with one of your entries by hand ("Match…"),
   applies payee rename rules and auto-fill categories, and remembers which bank account goes where in
   the budget itself, so YNAB 4's saved choices are reused and vice versa. Drop a file onto the budget
   window, or double-click a QFX, OFX or QBO file (Budget4 registers for them on install), to import it.

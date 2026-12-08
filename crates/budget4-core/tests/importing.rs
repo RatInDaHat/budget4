@@ -332,3 +332,81 @@ fn csv_import_dedupes_on_reimport() {
     let r = ed.import_bank_transactions(&txns, &import_opts(&acct)).unwrap();
     assert_eq!((r.imported, r.duplicates), (0, 3));
 }
+
+#[test]
+fn manual_match_pairs_an_approved_entry_with_a_bank_line_and_unmatches() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut pkg = create_budget(dir.path(), "ManualMatch", "en_US", opts("Laptop")).unwrap();
+    let mut ed = Editor::new(&mut pkg.store, 2);
+    let acct = ed
+        .create_account(&AccountInput {
+            name: "Card".into(),
+            account_type: "CreditCard".into(),
+            on_budget: true,
+            starting_balance: 0.0,
+            starting_date: Some("2026-09-01".into()),
+            note: None,
+        })
+        .unwrap();
+    let other = ed
+        .create_account(&AccountInput {
+            name: "Savings".into(),
+            account_type: "Savings".into(),
+            on_budget: true,
+            starting_balance: 0.0,
+            starting_date: Some("2026-09-01".into()),
+            note: None,
+        })
+        .unwrap();
+    // Entered by hand, approved, and dated too far from the bank's date for the automatic match.
+    let mine = ed
+        .save_transaction(&TransactionInput {
+            account_id: acct.clone(),
+            date: "2026-11-05".into(),
+            amount: -12.34,
+            payee_name: Some("Gas Station".into()),
+            accepted: Some(true),
+            ..Default::default()
+        })
+        .unwrap();
+    let elsewhere = ed
+        .save_transaction(&TransactionInput { account_id: other.clone(), date: "2026-11-05".into(), amount: -12.34, ..Default::default() })
+        .unwrap();
+    let cc = parse_ofx(SGML, 2).unwrap().remove(1);
+    let r = ed.import_bank_transactions(&cc.txns, &import_opts(&acct)).unwrap();
+    assert_eq!(r.matched, 0);
+    assert_eq!(r.imported, 1);
+    let bank_id = "Transaction/YNAB:-12.34:2026-10-10:1".to_string();
+
+    // The account's starting balance is never a match target.
+    let starting = ed
+        .store
+        .collection("transactions")
+        .into_iter()
+        .find(|t| t.str_of("accountId") == Some(acct.as_str()) && ed.store.get_opt(t.str_of("payeeId")).and_then(|p| p.str_of("name")) == Some("Starting Balance"))
+        .map(|t| t.id().to_string())
+        .unwrap();
+    assert!(ed.match_manually(&starting, &bank_id).is_err());
+
+    // Two entries can't be the pair; a bank line from another account can't either.
+    assert!(ed.match_manually(&bank_id, &mine).is_err());
+    assert!(ed.match_manually(&elsewhere, &bank_id).is_err());
+    assert!(ed.match_manually(&mine, &mine).is_err());
+
+    let merged = ed.match_manually(&mine, &bank_id).unwrap();
+    assert_eq!(merged, bank_id);
+    let m = ed.store.get(&bank_id).unwrap();
+    assert_eq!(m.str_of("date"), Some("2026-11-05"));
+    assert_eq!(m.str_of("YNABID"), Some("YNAB:-12.34:2026-10-10:1"));
+    assert_eq!(m.get("accepted"), Some(&Value::Bool(false)));
+    assert_eq!(ed.store.get(m.str_of("payeeId").unwrap()).unwrap().str_of("name"), Some("Gas Station"));
+    assert!(ed.store.get(&mine).unwrap().tomb());
+    assert_eq!(ed.store.children(&bank_id, "matchedTransactions").len(), 2);
+    assert!(ed.match_manually(&mine, &bank_id).is_err());
+
+    // Unmatching brings both back as they were.
+    ed.unmatch(&bank_id).unwrap();
+    assert!(!ed.store.get(&mine).unwrap().tomb());
+    assert_eq!(ed.store.get(&mine).unwrap().str_of("date"), Some("2026-11-05"));
+    assert_eq!(ed.store.get(&bank_id).unwrap().str_of("date"), Some("2026-10-10"));
+}
