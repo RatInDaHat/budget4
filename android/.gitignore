@@ -1,0 +1,10 @@
+# Machine-specific: holds the local Android SDK path.
+local.properties
+.gradle/
+build/
+app/build/
+.idea/
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
