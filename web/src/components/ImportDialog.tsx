@@ -165,6 +165,7 @@ export function ImportDialog({
     try {
       for (let i = 0; i < choices.length; i++) {
         const c = choices[i];
+        if (choices.length > 1) setBusy(`Importing account ${i + 1} of ${choices.length}…`);
         if (c.accountId === 'skip') {
           // Remembered, as YNAB 4 does, so this account is skipped next time too.
           await api.importCommit({ statement: i, accountId: 'skip', importMemos: c.importMemos, flipPayeeMemo: c.flipPayeeMemo, includeBeforeStart: false, skip: true });
@@ -295,14 +296,19 @@ export function ImportDialog({
               )
             )}
 
+            {busy && (
+              <div className="import-busy" role="status" aria-live="polite">
+                <span className="spinner" aria-hidden="true" />
+                <span>{busy}</span>
+              </div>
+            )}
             {error && <p className="error">{error}</p>}
             {preview && <PreviewTable p={preview} includeBefore={includeBefore} setIncludeBefore={setIncludeBefore} lookups={lookups} />}
 
             <div className="row end">
-              {busy && <span className="muted small grow">{busy}</span>}
-              <button onClick={close}>Cancel</button>
+              <button onClick={close} disabled={!!busy}>Cancel</button>
               <button className="primary" disabled={!ready || !!busy} onClick={() => void commit()}>
-                {file.kind === 'ofx' && file.statements.length > 1 ? 'Import all' : 'Import'}
+                {busy ? 'Importing…' : file.kind === 'ofx' && file.statements.length > 1 ? 'Import all' : 'Import'}
               </button>
             </div>
           </>
