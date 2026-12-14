@@ -63,6 +63,9 @@ struct State {
     /// Ids rejected per phone, listed in the acknowledgment so the phone drops them.
     #[serde(default)]
     rejected: HashMap<String, Vec<String>>,
+    /// Ids approved per phone, listed in the acknowledgment so the phone can show what is still waiting.
+    #[serde(default)]
+    approved: HashMap<String, Vec<String>>,
     /// When each phone's file last brought new lines.
     #[serde(default)]
     received_at: HashMap<String, String>,
@@ -204,12 +207,13 @@ impl Companion {
         for phone in self.known_phones() {
             let imported = self.state.received.get(&phone).cloned().unwrap_or_default();
             let rejected = self.state.rejected.get(&phone).cloned().unwrap_or_default();
+            let approved = self.state.approved.get(&phone).cloned().unwrap_or_default();
             let last_line = self.state.lines.get(&phone).copied().unwrap_or(0);
-            let key = json!({"importedIds": imported, "rejectedIds": rejected, "lastLine": last_line}).to_string();
+            let key = json!({"importedIds": imported, "rejectedIds": rejected, "approvedIds": approved, "lastLine": last_line}).to_string();
             if self.written_acks.get(&phone) == Some(&key) {
                 continue;
             }
-            let body = json!({"v": 1, "updated": now, "importedIds": imported, "rejectedIds": rejected, "lastLine": last_line});
+            let body = json!({"v": 1, "updated": now, "importedIds": imported, "rejectedIds": rejected, "approvedIds": approved, "lastLine": last_line});
             let path = self.folder.join("acks").join(format!("{phone}.json"));
             if write_atomic(&path, &body.to_string()).is_ok() {
                 self.written_acks.insert(phone, key);
@@ -269,6 +273,15 @@ impl Companion {
 
     pub fn pending_count(&self) -> usize {
         self.state.pending.len()
+    }
+
+    /// Takes an entry off the pending list once it has been added to the budget.
+    pub fn approve(&mut self, id: &str, now_ms: i64) -> Result<(), String> {
+        let e = self.take_pending(id).ok_or("That entry is no longer pending")?;
+        self.state.approved.entry(e.phone.clone()).or_default().push(e.id.clone());
+        self.save_state();
+        self.write_acks(&rfc3339(now_ms));
+        Ok(())
     }
 
     pub fn reject(&mut self, id: &str, now_ms: i64) -> Result<(), String> {
@@ -451,9 +464,9 @@ impl Session {
             ..Default::default()
         };
         let new_id = self.editor().save_transaction(&input).map_err(|e| e.to_string())?;
+        let now = chrono::Utc::now().timestamp_millis();
         if let Some(c) = self.companion.as_mut() {
-            c.take_pending(id);
-            c.save_state();
+            c.approve(id, now)?;
         }
         Ok(new_id)
     }
@@ -504,6 +517,20 @@ mod tests {
         let text = format!("{}{}", line("A"), line("A"));
         assert_eq!(c.ingest("phone1", &text, "now"), 0);
         assert!(c.state.pending.is_empty());
+    }
+
+    #[test]
+    fn acknowledgment_lists_received_rejected_and_approved_ids() {
+        let mut c = temp_companion("ack");
+        let dir = c.folder.clone();
+        c.ingest("phone1", &format!("{}{}{}", line("A"), line("B"), line("C")), "now");
+        c.approve("A", 0).unwrap();
+        c.reject("B", 0).unwrap();
+        let ack: Value = serde_json::from_str(&fs::read_to_string(dir.join("acks").join("phone1.json")).unwrap()).unwrap();
+        assert_eq!(ack["importedIds"], json!(["A", "B", "C"]));
+        assert_eq!(ack["approvedIds"], json!(["A"]));
+        assert_eq!(ack["rejectedIds"], json!(["B"]));
+        assert_eq!(ack["lastLine"], json!(3));
     }
 
     #[test]
