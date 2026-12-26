@@ -1,6 +1,6 @@
 # Companion app: quick entry and read-only view (design)
 
-Status: desktop side built (companion.rs, Phone dialog), including `approvedIds` in the acknowledgment. Android app in `android/`: builds, unit tests pass, not yet run on a phone.
+Status: desktop side built (companion.rs, Phone dialog), including `approvedIds` in the acknowledgment. Android app in `android/`: builds and unit tests pass, but it is **untested on a device**.
 
 ## Goals
 
@@ -139,4 +139,4 @@ Written every five minutes while the desktop is open. Lets the phone tell "deskt
 - The shared folder is picked with the system file picker and kept through the Storage Access Framework, so the app never needs broad file permissions.
 - The phone writes only its inbox file (`inbox/<phone>.jsonl`, appended one line per entry) and its status file (`status/<phone>.json`, when opened).
 - The acknowledgment has `approvedIds` as well as `importedIds` and `rejectedIds`. The phone shows entries that are received but not approved as "waiting for approval", and drops approved and rejected ones from its list.
-- Not yet run on a device: the Storage Access Framework writes and the screens need a phone or emulator to check.
+- **Untested on a device.** The app has only been built and unit-tested. Nothing has been run on a phone or emulator: the Storage Access Framework writes, the screens, and the status card all still need checking.
